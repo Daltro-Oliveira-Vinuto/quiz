@@ -1,5 +1,6 @@
 # backend/quiz/models.py
 
+from django.conf import settings
 from django.db import models
 
 
@@ -60,7 +61,8 @@ class Question(models.Model):
 
 class Choice(models.Model):
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="choices")
-    text = models.CharField(max_length=300)
+    # algumas alternativas (ex.: quiz das enfermeiras) passam de 300 caracteres
+    text = models.CharField(max_length=1000)
     is_correct = models.BooleanField(default=False)
     order = models.PositiveIntegerField(default=0)
 
@@ -77,6 +79,14 @@ class Choice(models.Model):
 class QuizSession(models.Model):
     """Tracks a user's quiz attempt (anonymous or named)."""
     quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="sessions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="quiz_sessions",
+        help_text="Preenchido quando o jogador estava logado",
+    )
     player_name = models.CharField(max_length=100, blank=True, default="Anônimo")
     score = models.PositiveIntegerField(default=0)
     total_questions = models.PositiveIntegerField(default=0)

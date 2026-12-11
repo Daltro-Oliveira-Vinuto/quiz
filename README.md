@@ -8,6 +8,16 @@ Aplicação de quiz com ranking de jogadores.
 
 Autor: Daltro Oliveira Vinuto
 
+Funcionalidades:
+
+- quizzes com questões, imagens e explicações, cadastrados pelo painel admin;
+- ranking por jogador;
+- login opcional de usuários cadastrados (usuário/email + senha, ou conta Google);
+- importação de quizzes por planilha (.xlsx, .csv ou Google Sheets), só para admin;
+- ambiente completo com Docker (`docker compose up --build`).
+
+Passo a passo de login, importação, Docker e deploy com banco MySQL gratuito: **[docs/GUIA.md](docs/GUIA.md)**.
+
 Versões em produção:
 
 - Frontend: https://quiz-4pzo2761m-daltro-oliveira-vinuto-s-projects.vercel.app/
@@ -22,6 +32,8 @@ quiz/
 ├── backend/                 # API Django
 │   ├── config/              # settings, urls, asgi/wsgi
 │   ├── quiz/                # app principal (modelos, views, testes)
+│   ├── accounts/            # login (usuário/senha e Google)
+│   ├── importer/            # importação de quizzes por planilha
 │   ├── api/
 │   ├── .env.example         # modelo das variáveis do backend
 │   └── pyproject.toml       # dependências (Poetry)
@@ -31,6 +43,8 @@ quiz/
 │   ├── .htaccess            # proteção caso a pasta frontend/ inteira fique exposta
 │   ├── .env.example         # modelo das variáveis do frontend
 │   └── package.json
+├── docs/GUIA.md             # passo a passo de login, planilha, Docker e deploy
+├── docker-compose.yml       # MySQL + backend + frontend para desenvolvimento
 └── .github/workflows/       # testes automáticos em MySQL, MariaDB e PostgreSQL
 ```
 
@@ -61,6 +75,8 @@ O driver do MySQL (`mysqlclient`) é compilado na instalação e precisa das bib
 ---
 
 ## Rodando localmente
+
+> Com Docker é um comando só: `docker compose up --build` (veja [docs/GUIA.md](docs/GUIA.md#2-rodar-com-docker)).
 
 ### 1. Banco de dados
 
@@ -118,7 +134,7 @@ O site abre em http://localhost:5173.
 
 ```bash
 cd backend
-poetry run python manage.py test quiz
+poetry run python manage.py test
 ```
 
 Os testes rodam no banco configurado no `.env`. O usuário do banco precisa poder criar o banco de testes (`test_quiz_db`). A cada push ou pull request, o GitHub Actions roda os mesmos testes em MySQL 8.0, MySQL 8.4, MariaDB 10.11, MariaDB 11.4 e PostgreSQL 16 (`.github/workflows/db-compat.yml`).
@@ -137,12 +153,16 @@ Os testes rodam no banco configurado no `.env`. O usuário do banco precisa pode
 | `FRONTEND_URL` | `http://localhost:5173` | URL do site na Vercel |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | URL do site na Vercel (com `https://`) |
 | `CSRF_TRUSTED_ORIGINS` | `http://localhost:5173` | URL do site na Vercel e a do backend |
-| `DB_ENGINE` | `mysql` | `mysql` (ou `mariadb` / `postgres`) |
+| `DB_ENGINE` | `mysql` | `tidb` (TiDB Cloud, gratuito) ou `mysql` / `mariadb` / `postgres` |
 | `DATABASE_URL` | não precisa | URL do banco remoto, ex.: `mysql://usuario:senha@host:3306/quiz_db` |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | dados do banco local | só se não usar `DATABASE_URL` |
+| `DB_SSL`, `DB_SSL_CA`, `DB_SSL_MODE` | não precisa | TLS com o banco; já ligado no `tidb` |
+| `DB_CONN_MAX_AGE` | `600` | `600`, ou `0` em bancos com poucas conexões |
 | `CLOUDINARY_URL` | vazio (imagens ficam em `backend/media/`) | **obrigatório**: `cloudinary://api_key:api_secret@cloud_name` |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | URL do Redis do provedor |
+| `QUIZ_REQUIRE_LOGIN` | `False` | `False` (qualquer um joga) ou `True` (só logados jogam) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | vazios, se não usar login Google | credenciais do Google Cloud |
+| `GOOGLE_AUTO_CREATE_USERS` | `False` | `False` (só cadastrados) ou `True` (cria usuário no 1º login Google) |
 | `GOOGLE_REDIRECT_URI` | `http://localhost:8000/api/auth/google/callback/` | `https://<backend>/api/auth/google/callback/` |
 | `DJANGO_SUPERUSER_USERNAME`, `_EMAIL`, `_PASSWORD` | não precisa | usados pelo `createsuperuser --noinput` no build |
 
@@ -182,7 +202,7 @@ Crie um **Web Service** apontando para o repositório, com:
   ```
 - **Environment:** as variáveis da coluna "Produção" da tabela do backend, mais `PYTHON_VERSION=3.12.8` (ou outra 3.12+).
 
-O banco MySQL/MariaDB pode ficar em qualquer provedor externo; basta colocar a URL dele em `DATABASE_URL`. Crie o banco com `utf8mb4`.
+O banco MySQL/MariaDB pode ficar em qualquer provedor externo; basta colocar a URL dele em `DATABASE_URL`. Crie o banco com `utf8mb4`. Opção gratuita sem prazo: TiDB Cloud Starter, passo a passo em [docs/GUIA.md](docs/GUIA.md#6-deploy-banco-mysql-gratuito-tidb-cloud).
 
 ### Frontend na Vercel
 

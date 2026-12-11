@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { QuizCard } from "../components/QuizCard";
+import { UserBar } from "../components/UserBar";
 import { api } from "../services/api";
 import type { QuizListItem } from "../types/quiz";
 import styles from "./Home.module.css";
@@ -7,9 +8,11 @@ import styles from "./Home.module.css";
 interface Props {
   onStart: (id: number) => void;
   onRanking: () => void;
+  onLogin: () => void;
+  onImport: () => void;
 }
 
-export function Home({ onStart, onRanking }: Props) {
+export function Home({ onStart, onRanking, onLogin, onImport }: Props) {
   const [quizzes, setQuizzes] = useState<QuizListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -17,16 +20,14 @@ export function Home({ onStart, onRanking }: Props) {
   useEffect(() => {
     api
     .listQuizzes()
-    .then((data) => {
-      console.log("data:", data);
-      setQuizzes(data);
-    })
+    .then(setQuizzes)
     .catch(() => setError("Não foi possível carregar os quizzes."))
     .finally(() => setLoading(false));
   }, []);
 
   return (
     <div className={styles.page}>
+      <UserBar onLogin={onLogin} onImport={onImport} />
       <header className={styles.header}>
         <div className={styles.headerTop}>
 

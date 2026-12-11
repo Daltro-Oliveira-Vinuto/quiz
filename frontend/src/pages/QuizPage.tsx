@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ProgressBar } from "../components/ProgressBar";
 import { QuestionCard } from "../components/QuestionCard";
 import { ResultCard } from "../components/ResultCard";
+import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
 import type { QuizDetail } from "../types/quiz";
 import styles from "./QuizPage.module.css";
@@ -15,12 +16,14 @@ interface Props {
 type Phase = "name" | "playing" | "result";
 
 export function QuizPage({ quizId, onHome, onRanking }: Props) {
+  const { user } = useAuth();
   const [quiz, setQuiz] = useState<QuizDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [phase, setPhase] = useState<Phase>("name");
-  const [playerName, setPlayerName] = useState("");
+  // logado: já começa com o nome do cadastro (pode trocar)
+  const [playerName, setPlayerName] = useState(user?.display_name ?? "");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState(0);
 
@@ -30,7 +33,13 @@ export function QuizPage({ quizId, onHome, onRanking }: Props) {
     api
       .getQuiz(quizId)
       .then(setQuiz)
-      .catch(() => setError("Não foi possível carregar o quiz."))
+      .catch((err) =>
+        setError(
+          String(err?.message ?? "").includes("Faça login")
+            ? "Faça login para jogar este quiz."
+            : "Não foi possível carregar o quiz."
+        )
+      )
       .finally(() => setLoading(false));
   }, [quizId]);
 
@@ -97,7 +106,7 @@ export function QuizPage({ quizId, onHome, onRanking }: Props) {
               {quiz.questions.length} questões · {quiz.category?.name ?? "Geral"}
             </p>
             <label className={styles.label} htmlFor="playerName">
-              Seu nome (opcional)
+              {user ? "Nome no ranking" : "Seu nome (opcional)"}
             </label>
             <input
               id="playerName"

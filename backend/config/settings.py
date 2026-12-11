@@ -102,6 +102,8 @@ INSTALLED_APPS = [
     # local apps
     'quiz',
     'api',
+    'accounts',   # login (usuário/senha e Google)
+    'importer',   # importação de quizzes por planilha
 
     
 ]
@@ -174,6 +176,9 @@ DB_ENGINE = env("DB_ENGINE", default="mysql").strip().lower()
 DB_BACKENDS = {
     "mysql": ("django.db.backends.mysql", "3306"),
     "postgres": ("django.db.backends.postgresql", "5432"),
+    # TiDB Cloud (compatível com MySQL; plano Starter gratuito).
+    # Usa o backend django-tidb, que corrige as diferenças em relação ao MySQL.
+    "tidb": ("django_tidb", "4000"),
 }
 
 if DB_ENGINE == "postgresql":
@@ -184,17 +189,24 @@ elif DB_ENGINE == "mariadb":
 
 if DB_ENGINE not in DB_BACKENDS:
     raise ImproperlyConfigured(
-        f"DB_ENGINE inválido: '{DB_ENGINE}'. Use 'mysql' (padrão) ou 'postgres'."
+        f"DB_ENGINE inválido: '{DB_ENGINE}'. Use 'mysql' (padrão), 'tidb' ou 'postgres'."
     )
 
 DB_BACKEND, DB_DEFAULT_PORT = DB_BACKENDS[DB_ENGINE]
 
 DATABASE_URL = env("DATABASE_URL", default=None)
 
+# Segundos que uma conexão fica aberta para reaproveitar. Use 0 em bancos
+# gratuitos com poucas conexões simultâneas (ex.: Clever Cloud DEV, limite 5).
+DB_CONN_MAX_AGE = env.int("DB_CONN_MAX_AGE", default=600)
+
 if DATABASE_URL:
     DATABASES = {
-        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600),
+        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=DB_CONN_MAX_AGE),
     }
+    if DB_ENGINE == "tidb" and DATABASES["default"]["ENGINE"] == "django.db.backends.mysql":
+        # a URL do TiDB é mysql://..., só o backend do Django muda
+        DATABASES["default"]["ENGINE"] = DB_BACKEND
     if DATABASES["default"]["ENGINE"] != DB_BACKEND:
         raise ImproperlyConfigured(
             f"DATABASE_URL não é de {DB_ENGINE}, mas DB_ENGINE={DB_ENGINE}. "
@@ -209,11 +221,11 @@ else:
             "PASSWORD": env("DB_PASSWORD"),
             "HOST": env("DB_HOST", default="127.0.0.1"),
             "PORT": env("DB_PORT", default=DB_DEFAULT_PORT),
-            "CONN_MAX_AGE": 600,
+            "CONN_MAX_AGE": DB_CONN_MAX_AGE,
         }
     }
 
-if DB_ENGINE == "mysql":
+if DB_ENGINE in ("mysql", "tidb"):
     # - utf8mb4: Unicode completo (acentos e emojis)
     # - STRICT_TRANS_TABLES: erro em vez de truncar/converter dados
     # - READ COMMITTED: mesmo isolamento padrão do PostgreSQL
@@ -227,6 +239,22 @@ if DB_ENGINE == "mysql":
         "CHARSET": "utf8mb4",
         "COLLATION": "utf8mb4_unicode_ci",
     }
+
+    # Conexão criptografada (TLS). O TiDB Cloud exige; outros provedores
+    # MySQL na nuvem costumam exigir também. Localmente fica desligado.
+    #   DB_SSL=True           liga o TLS (padrão: True no tidb, False no mysql)
+    #   DB_SSL_CA=/caminho    certificado da autoridade; o padrão é o do
+    #                         sistema (Render, Docker e Ubuntu/Debian têm)
+    #   DB_SSL_MODE           VERIFY_IDENTITY (padrão, confere o certificado
+    #                         e o nome do host) ou REQUIRED (só criptografa)
+    # Sem o ssl_mode o driver aceita cair para conexão sem criptografia.
+    if env.bool("DB_SSL", default=(DB_ENGINE == "tidb")):
+        DATABASES["default"]["OPTIONS"]["ssl"] = {
+            "ca": env("DB_SSL_CA", default="/etc/ssl/certs/ca-certificates.crt"),
+        }
+        DATABASES["default"]["OPTIONS"]["ssl_mode"] = env(
+            "DB_SSL_MODE", default="VERIFY_IDENTITY"
+        )
 
 
 # ==========================================================
@@ -280,6 +308,10 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": [
         "rest_framework.filters.OrderingFilter",
     ],
+    # limite de tentativas de login por IP (contra força bruta)
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/min",
+    },
 }
 
 # ==========================================================
@@ -322,11 +354,19 @@ GOOGLE_REDIRECT_URI = env(
     default="http://localhost:8000/api/auth/google/callback/"
 )
 
-GOOGLE_ALLOWED_DOMAINS = [
-    "gmail.com",
-    "escola.gov.br",
-    "educacao.gov.br",
-]
+
+# Sem cadastro prévio, o login com Google é recusado (padrão).
+# Com True, quem entra pelo Google pela primeira vez vira usuário comum.
+GOOGLE_AUTO_CREATE_USERS = env.bool("GOOGLE_AUTO_CREATE_USERS", default=False)
+
+# ==========================================================
+# QUIZ
+# ==========================================================
+
+# False (padrão): qualquer pessoa joga; quem estiver logado joga com o
+# próprio nome. True: só usuários logados abrem e jogam os quizzes
+# (a lista de quizzes e o ranking continuam públicos).
+QUIZ_REQUIRE_LOGIN = env.bool("QUIZ_REQUIRE_LOGIN", default=False)
 
 # ==========================================================
 # REDIS / CHANNELS

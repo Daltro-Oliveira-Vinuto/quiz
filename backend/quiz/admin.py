@@ -68,9 +68,10 @@ class ChoiceAdmin(admin.ModelAdmin):
 
 @admin.register(QuizSession)
 class QuizSessionAdmin(admin.ModelAdmin):
-    list_display = ("player_name", "quiz", "score", "total_questions", "percentage_display", "completed", "started_at")
+    list_display = ("player_name", "user", "quiz", "score", "total_questions", "percentage_display", "completed", "started_at")
     list_filter = ("completed", "quiz")
-    search_fields = ("player_name", "quiz__title")
+    search_fields = ("player_name", "user__username", "user__email", "quiz__title")
+    raw_id_fields = ("user",)
     readonly_fields = ("started_at", "finished_at", "percentage_display")
     ordering = ("-started_at",)
 

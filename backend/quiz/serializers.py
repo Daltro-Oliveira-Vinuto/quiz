@@ -88,6 +88,7 @@ class QuizSessionCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = QuizSession
         fields = ["id", "quiz", "player_name"]
+        extra_kwargs = {"player_name": {"required": False, "allow_blank": True}}
 
 
 class QuizSessionFinishSerializer(serializers.Serializer):

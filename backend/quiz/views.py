@@ -1,7 +1,8 @@
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
 from .models import Quiz, QuizSession
@@ -17,6 +18,23 @@ from .serializers import (
 )
 
 
+class CanPlay(BasePermission):
+    """
+    Libera todo mundo, a não ser que QUIZ_REQUIRE_LOGIN=True no .env:
+    aí só usuários logados abrem e jogam os quizzes.
+    """
+    message = "Faça login para jogar."
+
+    def has_permission(self, request, view):
+        if not settings.QUIZ_REQUIRE_LOGIN:
+            return True
+        return bool(request.user and request.user.is_authenticated)
+
+
+def _display_name(user):
+    return (user.get_full_name() or user.get_username())[:100]
+
+
 class QuizListView(generics.ListAPIView):
     """GET /api/quizzes/ — list all active quizzes."""
     permission_classes = [AllowAny]
@@ -27,13 +45,13 @@ class QuizListView(generics.ListAPIView):
 
 class QuizDetailView(generics.RetrieveAPIView):
     """GET /api/quizzes/<id>/ — quiz metadata + shuffled questions (no correct answer)."""
-    permission_classes = [AllowAny]
+    permission_classes = [CanPlay]
     serializer_class = QuizDetailSerializer
     queryset = Quiz.objects.filter(is_active=True)
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CanPlay])
 def check_answer(request):
     serializer = AnswerSubmitSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -51,20 +69,33 @@ def check_answer(request):
 
 
 @api_view(["POST"])
-@permission_classes([AllowAny])
+@permission_classes([CanPlay])
 def create_session(request):
     serializer = QuizSessionCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    session = serializer.save()
+
+    extra = {}
+    if request.user.is_authenticated:
+        # logado: a sessão fica ligada ao usuário e, sem nome digitado,
+        # entra no ranking com o nome do cadastro
+        extra["user"] = request.user
+        typed = (serializer.validated_data.get("player_name") or "").strip()
+        if typed.casefold() in ANONYMOUS_NAMES:
+            extra["player_name"] = _display_name(request.user)
+    session = serializer.save(**extra)
     return Response(QuizSessionCreateSerializer(session).data, status=status.HTTP_201_CREATED)
 
 
 @api_view(["PATCH"])
-@permission_classes([AllowAny])
+@permission_classes([CanPlay])
 def finish_session(request, pk):
     try:
         session = QuizSession.objects.get(pk=pk)
     except QuizSession.DoesNotExist:
+        return Response({"detail": "Sessão não encontrada."}, status=404)
+
+    # sessão de um usuário logado só pode ser finalizada por ele mesmo
+    if session.user_id and session.user_id != getattr(request.user, "id", None):
         return Response({"detail": "Sessão não encontrada."}, status=404)
 
     # Valida antes de gravar: sem isso, um valor negativo ou não numérico

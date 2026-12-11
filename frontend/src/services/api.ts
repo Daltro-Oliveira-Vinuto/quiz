@@ -1,9 +1,9 @@
 import type { AnswerResult, QuizDetail, QuizListItem, RankingResponse, SessionResult } from "../types/quiz";
-
-const BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:8000/api").replace(/\/$/, "");
+import { authFetch } from "./auth";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
+  // authFetch manda o token quando a pessoa está logada (e renova se venceu)
+  const res = await authFetch(path, {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
